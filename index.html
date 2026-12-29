@@ -107,6 +107,25 @@
         }
         .puzzle-input:focus { border-color: var(--greek-accent); }
     </style>
+    <style>
+        :is(a[href],button,input,textarea,select,summary,[tabindex],[role="button"]):focus-visible {
+            outline: 3px solid #0e7490 !important;
+            outline-offset: 3px;
+            box-shadow: 0 0 0 3px #fff !important;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: .01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: .01ms !important;
+                scroll-behavior: auto !important;
+            }
+        }
+        @supports (height: 100dvh) {
+            .h-screen { height: 100dvh; }
+            .min-h-screen { min-height: 100dvh; }
+        }
+    </style>
 </head>
 <body class="w-screen h-screen flex flex-col scanlines bg-black">
 
@@ -479,6 +498,7 @@
             activePuzzle: null, callbacks: {},
 
             open(config, onSuccess) {
+                if (this.resolved) return;
                 this.activePuzzle = config;
                 this.callbacks.success = onSuccess;
                 
@@ -491,34 +511,38 @@
                 const contentDiv = document.getElementById('puzzle-content');
                 if (config.type === 'translation') {
                     contentDiv.innerHTML = `
-                        <p class="text-gray-400 mb-4 text-sm">Traduce al griego clásico (sin tildes, usa la transliteración o como suena).<br>Usa tu Códice Griego.</p>
-                        <input type="text" id="puzzle-answer" class="puzzle-input w-full p-2" placeholder="Respuesta..." autocomplete="off">
+                        <p class="text-gray-400 mb-4 text-sm">Traduce al griego clásico (puedes usar letras griegas o la transliteración, con o sin acentos).<br>Usa tu Códice Griego.</p>
+                        <input aria-label="Respuesta en griego o transliterada" type="text" id="puzzle-answer" class="puzzle-input w-full p-2" placeholder="Respuesta..." autocomplete="off">
                         <button id="btn-solve" class="mt-6 px-6 py-2 bg-[var(--egypt-gold)] text-black title-font font-bold rounded hover:bg-white transition-colors cursor-pointer">Resolver</button>
                     `;
-                    setTimeout(() => {
-                        document.getElementById('puzzle-answer').focus();
-                        document.getElementById('btn-solve').addEventListener('click', () => this.check());
-                    }, 100);
+                    document.getElementById('btn-solve').addEventListener('click', () => this.check());
                 }
                 document.getElementById('puzzle-modal').style.display = 'flex';
+                document.getElementById('puzzle-answer')?.focus();
                 AudioFX.mystery();
             },
             close() {
+                if (this.resolved) return;
                 document.getElementById('puzzle-modal').style.display = 'none';
                 this.activePuzzle = null;
             },
             check() {
-                if(!this.activePuzzle) return;
+                if(!this.activePuzzle || this.resolved) return;
                 
+                const normalize = text => text.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/ς/g,'σ').trim().replace(/\s+/g,' ');
                 const input = document.getElementById('puzzle-answer').value.toLowerCase().trim();
                 const feedback = document.getElementById('puzzle-feedback');
-                let isCorrect = this.activePuzzle.answers.some(ans => input === ans.toLowerCase() || input.includes(ans.toLowerCase()));
+                const isCorrect = this.activePuzzle.answers.some(ans => normalize(input) === normalize(ans));
 
                 if (isCorrect) {
+                    this.resolved = true;
+                    document.getElementById('btn-solve').disabled = true;
                     AudioFX.success();
                     feedback.innerText = "¡CORRECTO! Sabiduría revelada.";
-                    feedback.classList.replace('text-red-500', 'text-green-500');
+                    feedback.classList.remove('text-red-500');
+                    feedback.classList.add('text-green-500');
                     setTimeout(() => {
+                        this.resolved = false;
                         this.close();
                         if(this.callbacks.success) this.callbacks.success();
                     }, 1500);
@@ -602,7 +626,7 @@
                         desc: "¿Cuál es la palabra griega para 'El Ladrón' que os define?",
                         icon: `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>`,
                         type: "translation",
-                        answers: ["phor", "phoros", "ho phor", "fór"]
+                        answers: ["φώρ", "ὁ φώρ", "phor", "phoros", "ho phor", "fór"]
                     }, () => {
                         State.flags.hasStoneOpened = true;
                         document.getElementById('obj-stone').style.transform = "translateX(50px) translateY(50px)";
@@ -634,7 +658,7 @@
                         desc: "Debes amputar la parte que hará irreconocible el cuerpo. ¿Cómo se dice 'La Cabeza' en griego?",
                         icon: `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 10l-2 1m0 0l-2-1m2 1v2.5M20 7l-2 1m2-1l-2-1m2 1v2.5M14 4l-2-1-2 1M4 7l2-1M4 7l2 1M4 7v2.5M12 21l-2-1m2 1l2-1m-2 1v-2.5M6 18l-2-1v-2.5M18 18l2-1v-2.5"/>`,
                         type: "translation",
-                        answers: ["kephale", "kefale", "he kephale", "cefale"]
+                        answers: ["κεφαλή", "ἡ κεφαλή", "kephale", "kefale", "he kephale", "cefale"]
                     }, () => {
                         State.flags.isBrotherDead = true;
                         document.getElementById('scene-viewport').innerHTML = `<h1 class="text-7xl font-black text-red-600 animate-shake title-font">SANGRE Y SILENCIO</h1>`;
@@ -657,7 +681,7 @@
                             desc: "Ofréceles más bebida. ¿Qué palabra griega usas para invitarlos al 'Vino'?",
                             icon: `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/>`,
                             type: "translation",
-                            answers: ["oinos", "ho oinos"]
+                            answers: ["οἶνος", "ὁ οἶνος", "oinos", "ho oinos"]
                         }, () => {
                             State.flags.guardsDrunk = true;
                             State.removeItem('vino');
@@ -686,7 +710,7 @@
                             desc: "¿Qué vas a dejarle en su poder para engañarla? Escribe la palabra griega para 'La Mano / El Brazo'.",
                             icon: `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 11.5V14m0-2.5v-6a1.5 1.5 0 113 0m-3 6a1.5 1.5 0 00-3 0v2a7.5 7.5 0 0015 0V11.5a1.5 1.5 0 00-3 0m-6-3V11.5m0-3v3m0-3h3m-3 0h-3"/>`,
                             type: "translation",
-                            answers: ["cheir", "kheir", "he kheir"]
+                            answers: ["χείρ", "ἡ χείρ", "cheir", "kheir", "he kheir"]
                         }, () => {
                             State.removeItem('brazo');
                             document.getElementById('game-ui').innerHTML = `
@@ -781,7 +805,8 @@
             if (e.key === 'Escape' && document.getElementById('puzzle-modal').style.display === 'flex') {
                 Puzzles.close();
             }
-            if (e.key === 'Enter' && document.getElementById('puzzle-modal').style.display === 'flex') {
+            if (e.key === 'Enter' && e.target.id === 'puzzle-answer' && !e.repeat && !e.isComposing && document.getElementById('puzzle-modal').style.display === 'flex') {
+                e.preventDefault();
                 Puzzles.check();
             }
         });
